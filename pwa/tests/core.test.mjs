@@ -46,6 +46,14 @@ test('CSV handles BOM, CRLF, escaped quotes and multiline notes atomically', asy
   await assert.rejects(parseCSV(csv + '2026-10-31T12:00:00Z;Outra;inválido;expense;nota'));
 });
 
+test('CSV treats empty optional columns as defaults without changing the derived id', async () => {
+  const csv = 'date;merchant;amount;kind;category;account\n2026-10-31T12:00:00Z;Loja;1,00;expense;;';
+  const [tx] = await parseCSV(csv);
+  assert.equal(tx.category, 'Outros'); assert.equal(tx.account, 'Principal');
+  // Identificador gerado antes desta correção para o mesmo arquivo: não pode mudar, senão reimportar duplica.
+  assert.equal(tx.id, '8dfbe9c1-a567-539a-85e0-1dfd66a30982');
+});
+
 test('CSV derives stable distinct occurrence IDs, honors explicit IDs and rejects repeated UUIDs', async () => {
   const header = 'date;merchant;amount;kind\n'; const row = '2026-10-31T12:00:00Z;Loja;1,00;expense';
   const rows = await parseCSV(header + row + '\n' + row);

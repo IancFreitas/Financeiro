@@ -159,6 +159,9 @@ export async function parseCSV(text) {
       const canonical = JSON.stringify(identity); const occurrence = (occurrences.get(canonical) || 0) + 1;
       occurrences.set(canonical, occurrence); provisional.id = await stableUUID(canonical, occurrence);
     }
+    // Coluna opcional vazia vale como ausente. Aplicado depois do UUID para que
+    // reimportar um CSV já importado gere os mesmos identificadores.
+    provisional.category ||= 'Outros'; provisional.account ||= 'Principal';
     result.push(provisional);
   }
   return validateTransactions(result);

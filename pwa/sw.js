@@ -1,4 +1,4 @@
-const VERSION = 'financeiro-local-v4';
+const VERSION = 'financeiro-local-v5';
 const SHELL = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './src/app.js', './src/core.js', './src/vault.js', './src/intake.js', './src/sw-register.js',
@@ -7,7 +7,8 @@ const SHELL = [
 const ALLOWED = new Set(SHELL.map(path => new URL(path, self.registration.scope).pathname));
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  // Ignora o cache HTTP: a versão nova não pode ser montada com arquivos antigos.
+  event.waitUntil(caches.open(VERSION).then(cache => cache.addAll(SHELL.map(path => new Request(path, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {

@@ -286,7 +286,7 @@ function closeDialog(dialog) {
   dialog.close();
   if (dialog.id === 'record-dialog') { $('#record-form').reset(); $('#record-source').textContent = ''; editingOriginalDate = null; editingDisplayDate = null; clearError('#record-error'); hideDeleteConfirm(); }
   if (dialog.id === 'restore-dialog') { backupText = ''; $('#restore-form').reset(); clearError('#restore-error'); }
-  if (dialog.id === 'review-dialog') { clearReview(); $('#capture-text').value = ''; incomingCapture = null; }
+  if (dialog.id === 'review-dialog') { clearReview(); incomingCapture = null; }
 }
 function renderReview(items, description) {
   if (locking || document.hidden || !vault?.isUnlocked) return;
@@ -360,7 +360,9 @@ async function lock() {
   // Operations already accepted finish before key material is discarded.
   await pending;
   vault.lock();
-  transactions = []; reviewItems = []; backupText = ''; incomingCapture = null;
+  transactions = []; reviewItems = []; backupText = '';
+  // incomingCapture fica: uma captura ainda não revisada continua esperando a senha,
+  // porque sair para buscar a senha também bloqueia o cofre.
   clearPreparedBackup();
   $$('dialog[open]').forEach(closeDialog);
   $('#capture-text').value = ''; $('#search').value = '';
@@ -422,6 +424,21 @@ on('#search','input', renderRecords);
 ['#filter-kind','#filter-account','#filter-category'].forEach(selector => on(selector,'change',renderRecords));
 on('#see-records','click', () => setTab('records'));
 on('#lock-button','click', lock);
+// Link de captura aberto com o app já carregado: só o fragmento muda, sem recarregar a página.
+window.addEventListener('hashchange', async () => {
+  try {
+    const raw = readIntakeFragment();
+    if (raw === null) return;
+    if (locking || !vault?.isUnlocked) { incomingCapture = raw; return; }
+    if ($('dialog[open]')) {
+      // Não fecha um formulário em preenchimento: deixa a captura pronta para revisar.
+      $('#capture-text').value = raw;
+      toast('Captura recebida. Revise em Cofre → Registro pelo Atalhos.');
+      return;
+    }
+    await enqueue(() => reviewCapture(raw));
+  } catch (error) { toast(error?.message || 'A captura recebida não pôde ser lida. Cole o conteúdo manualmente no Cofre.', true); }
+});
 document.addEventListener('visibilitychange', () => { if (document.hidden) lock().catch(() => { vault?.lock(); location.reload(); }); });
 on('#record-form','submit', async event => {
   event.preventDefault(); clearError('#record-error'); hideDeleteConfirm();
@@ -462,7 +479,7 @@ on('#prepare-backup','click',async () => {
     await enqueue(async () => {
       clearPreparedBackup();
       const data = await vault.exportBackup();
-      const name = `entrecontas-backup-${new Date().toISOString().slice(0,10)}.json`;
+      const name = `entrecontas-backup-${localDateTime().slice(0,10)}.json`;
       preparedFile = new File([data], name, { type:'application/json' });
       preparedURL = URL.createObjectURL(preparedFile);
       $('#share-backup').hidden = !navigator.canShare?.({ files:[preparedFile] });

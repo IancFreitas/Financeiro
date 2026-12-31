@@ -253,6 +253,52 @@ try {
   await page.waitForFunction(() => document.querySelector('#records-count').textContent.trim() === '4 registros');
   ok('captura revisada e importada; reenvio não duplica (4 registros)');
 
+  // link de captura com o app já aberto: revisa sem recarregar e limpa o endereço
+  const fragment = Buffer.from(capture).toString('base64url');
+  await page.evaluate(data => { location.hash = `#/capture?data=${data}`; }, fragment);
+  await page.waitForSelector('#review-dialog[open]');
+  assert(!page.url().includes('data='), 'O fragmento da captura deveria ser limpo do endereço');
+  await page.click('#review-dialog .close-dialog');
+  await page.waitForSelector('#review-dialog:not([open])', { state: 'attached' });
+  // com formulário aberto, a captura não descarta o que está sendo preenchido
+  await page.locator('.new-record:visible').first().click();
+  await page.waitForSelector('#record-dialog[open]');
+  await page.fill('#record-merchant', 'Rascunho teste');
+  await page.evaluate(data => { location.hash = `#/capture?data=${data}`; }, fragment);
+  await page.waitForFunction(() => document.querySelector('#capture-text').value.includes('Padaria teste'));
+  assert(await page.inputValue('#record-merchant') === 'Rascunho teste', 'Rascunho do registro deveria ser preservado');
+  await page.click('#record-dialog .close-dialog >> nth=0');
+  await page.waitForSelector('#record-dialog:not([open])', { state: 'attached' });
+  // uma segunda captura que chega com a revisão da primeira aberta não se perde ao fechá-la
+  await page.evaluate(() => { document.querySelector('#capture-text').value = ''; });
+  await page.evaluate(data => { location.hash = `#/capture?data=${data}`; }, fragment);
+  await page.waitForSelector('#review-dialog[open]');
+  await page.evaluate(data => { location.hash = `#/capture?data=${data}`; }, fragment);
+  await page.waitForFunction(() => document.querySelector('#capture-text').value.includes('Padaria teste'));
+  await page.click('#review-dialog .close-dialog');
+  await page.waitForSelector('#review-dialog:not([open])', { state: 'attached' });
+  assert((await page.inputValue('#capture-text')).includes('Padaria teste'), 'A segunda captura deveria continuar no campo');
+  await page.evaluate(() => { document.querySelector('#capture-text').value = ''; });
+  ok('link de captura com o app aberto: revisado, endereço limpo e rascunho preservado');
+
+  // captura recebida com o cofre fechado sobrevive a sair do app para buscar a senha
+  {
+    const other = await ctx.newPage(); watch(other, 'captura');
+    await other.goto(`${BASE}#/capture?data=${fragment}`, { waitUntil: 'load' });
+    await other.waitForSelector('#gate-form', { state: 'visible' });
+    await other.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await other.waitForTimeout(200);
+    await other.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); });
+    await unlock(other, PASSWORD);
+    await other.waitForSelector('#review-dialog[open]');
+    await other.close();
+    await page.bringToFront();
+    ok('captura recebida com cofre fechado continua disponível depois de sair e voltar');
+  }
+
   // backup
   await page.click('.tab[data-tab=vault]');
   await page.click('#prepare-backup');
