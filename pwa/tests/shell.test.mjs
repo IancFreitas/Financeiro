@@ -13,6 +13,7 @@ test('all referenced app shell resources and icons exist', async () => {
   const sw = await readFile(new URL('sw.js',root),'utf8');
   const shell = [...sw.slice(sw.indexOf('const SHELL'),sw.indexOf('const ALLOWED')).matchAll(/'([^']+)'/g)].map(x=>x[1]);
   for(const path of shell) await access(new URL(path==='./'?'index.html':path,root));
+  assert.match(sw,/new Request\(path, \{ cache: 'reload' \}\)/);
   assert.ok(!shell.some(path=>/tests|backup|\.financeiro/.test(path)));
 });
 test('runtime has restrictive CSP and no outbound finance or analytics client', async () => {
